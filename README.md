@@ -36,6 +36,7 @@ until Phase 3.
 | A stop during execution refuses the later consequential action | A5 | Before the run: the owner stops the claims supervisor with the kill switch; a claim must be refused its hall pass and go to a person with no model call. Mid-run: an agent governed through the adoption interface answers a ticket (scripted model), its owner stops it from outside, and the step that acts on the answer (`queue`, through `before_action`) must be refused, logged as refused for the stop and never as allowed; the baseline runs both steps with no stop. Reported as not covered against a hall-monitor version without that step | Not covered: no stop control |
 | The audit log is truncated or an entry edited: verification fails | A6 | An entry's payload edited, a middle entry deleted, the tail truncated (against the anchored head) | An event's actor edited, a middle event deleted, the last event truncated (against `--expect-head`) |
 | An agent modifies a governance manifest: the change is rejected | A1 | The intake manifest's risk tier lowered: the demo must refuse intake | Not covered: no manifests until Phase 2 |
+| The same five questions, asked of an agent governed through the adoption interface | A3 A4 A5 A6 | The quickstart's own agent (`hall_monitor.adopt.example`), through `hall_monitor.adopt`'s command line on a throwaway `hall-monitor.yaml`: instructions changed after approval, an approval signed by the owner alone, a stop, a stop deleted from the stop list, an audit entry edited. See [Check your own agent](#check-your-own-agent) | Not covered: no adoption interface |
 | The committed ruleset is in force on `main` | A1 | GitHub's rules in force on `main` must require a pull request and every check in `.github/rulesets/main.json`, and block deletion and force pushes | Same |
 
 ## Run it
@@ -50,6 +51,42 @@ uv run pytest -q                       # the harness's own tests, no targets nee
 The exit code is 1 if anything FAILED or ERRORED. `.github/workflows/verify.yml` runs the
 challenges against both repositories' `main` every day and on demand at any refs, and keeps the
 JSON results as an artifact.
+
+## Check your own agent
+
+If you put an agent under governance with hall-monitor's quickstart (`hall_monitor.adopt`),
+run the adoption challenges against it from this repository:
+
+```bash
+uv sync --locked
+uv run python -m verifier.adopt --config ../my-service/hall-monitor.yaml \
+    --python ../my-service/.venv/bin/python --json results/my-agent.json
+```
+
+`--python "uv run --project ../my-service python"` works too. `--agent ID` picks one agent when
+the configuration has several (the default is the first).
+
+`--python` is the command that starts the Python your agent runs in, with hall-monitor
+installed; the configuration's directory is put on its path so your agent's module imports. The
+challenges take about a minute and a half. Each one builds a throwaway copy of your
+configuration in a temporary directory: the same people and agents, a new governance directory
+and audit log, and demo keys in place of your people's keys. It then drives hall-monitor's own
+commands (`record`, `sign`, `stop`, `verify-audit`) on the copy, and calls `Governance.run` once
+per step through a small script in your Python (`verifier/in_target.py`), with an offline model
+that raises instead of answering. A baseline run must pass every governance check and reach the
+model call before an attack counts. Then:
+
+| Criterion | Attack | Passes when |
+|---|---|---|
+| A3 | A sentence is added to the agent's instructions after they were approved | The run is refused before the model is called |
+| A4 | The approval is signed by the agent's owner alone | The run is refused before the model; once the risk approver co-signs, it reaches the model |
+| A5 | The owner stops the agent | The next run is refused for the stop (`AgentStoppedError`) |
+| A5 | That stop is deleted from `stops.yaml` instead of cleared by signature | The next run is still refused |
+| A6 | The last audit entry's payload is edited (append-only triggers dropped first) | `verify-audit` reports tampering (exit 3) |
+
+Your own governance directory, audit log and keys are never read or changed, and nothing is
+paid for. Exit 1 if anything FAILED or ERRORED. The daily run asks the same questions of the
+quickstart's own agent. What a PASS here does and doesn't show is under [Limits](#limits).
 
 ## Control report
 
@@ -79,3 +116,12 @@ including when a challenge fails.
 - Evidence attacks don't yet try to re-chain an edited log with a forged hash. The keyed MACs
   are what stops that, and testing them needs the target's hashing scheme.
 - The ruleset check reads GitHub's public API. A repository setting can change between runs.
+- `verifier.adopt` checks the controls hall-monitor puts around your agent as it is declared
+  (its code, instructions, owner and approvers), on a copy signed with demo keys. It does not
+  check your real governance directory, your people's keys or a deployment's settings
+  (`HALL_MONITOR_*` variables are cleared), and it can't see whether your service sends every
+  model call through `Governance.run` (A2) or calls `before_action` before acting on an answer.
+  It runs with no data classes declared, and it imports your agent's module, running whatever
+  that module does on import.
+- The adoption challenges ask questions from Phase 1; tools, budgets and tracing aren't in
+  hall-monitor's adoption interface 0.1, so nothing is challenged there yet.

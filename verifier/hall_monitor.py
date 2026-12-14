@@ -17,6 +17,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from verifier.adopt import QUICKSTART_CONFIG
 from verifier.core import SetupError, replace_once, run, sandbox
 
 TARGET = "hall-monitor"
@@ -255,30 +256,7 @@ def stopped_before_the_run(target: Path):
 
 
 # The adopter's configuration, as hall-monitor's quickstart shows it (synthetic people).
-ADOPT_CONFIG = """\
-governance_dir: governance
-audit_log: var/audit.sqlite
-provider: anthropic
-people_generation: 1
-people:
-  - id: own-1
-    name: Avery Example
-    role: Support automation owner
-  - id: risk-1
-    name: Jordan Example
-    role: Model risk approver
-    risk_approver: true
-agents:
-  - agent: hall_monitor.adopt.example:AGENT
-    name: Support ticket summary
-    version: 0.1.0
-    owner: own-1
-    purpose: Summarise a support ticket for the queue. A person decides what happens next.
-    risk_tier: low
-    model: claude-haiku-5-5
-    effort: low
-    data_classes: [pii]
-"""
+ADOPT_CONFIG = QUICKSTART_CONFIG
 ADOPT_AGENT = "ticket_summary"
 
 
