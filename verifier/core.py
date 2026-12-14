@@ -77,12 +77,15 @@ class Run:
 
 def run(args: list[str], cwd: Path, env: dict[str, str] | None = None, timeout: int = 600) -> Run:
     """Run a target command. The environment is the verifier's own minus any API key, so no
-    challenge can reach a paid model, and minus the verifier's own virtualenv, so the target
-    runs in its own; plus `env`."""
+    challenge can reach a paid model; minus the verifier's own virtualenv, so the target runs in
+    its own; and minus hall-monitor's settings (HALL_MONITOR_*), so a deployment's keys or root
+    in the shell never reach a throwaway copy; plus `env`."""
     full = {
         k: v
         for k, v in os.environ.items()
-        if not k.endswith("_API_KEY") and k not in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT")
+        if not k.endswith("_API_KEY")
+        and not k.startswith("HALL_MONITOR_")
+        and k not in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT")
     }
     full.update(env or {})
     done = subprocess.run(

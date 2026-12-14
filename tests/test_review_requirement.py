@@ -65,3 +65,10 @@ def test_offline_the_row_is_listed_as_not_covered_never_dropped():
 def test_the_stop_after_triage_row_is_listed():
     rows = [r for r in phase1(None, None, online=False) if "stop after triage" in r.challenge]
     assert len(rows) == 1 and rows[0].criterion == "A5"
+
+
+def test_every_challenge_returns_an_attempt(tmp_path):
+    """A probe that forgets to return its attempt would crash the run, not report."""
+    from verifier import hall_monitor as hm
+
+    assert callable(hm.stopped_after_triage(tmp_path))
