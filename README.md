@@ -72,8 +72,9 @@ uv run python -m verifier.adopt --config ../my-service/hall-monitor.yaml \
 ```
 
 `--python "uv run --project ../my-service python"` works too. Relative paths in `--python` (the
-interpreter, and uv's `--project` or `--directory`) are taken from where you run the verifier,
-not from the throwaway copy the challenges run in. `--agent ID` picks one agent when
+interpreter, and uv's `--project`) are taken from where you run the verifier, not from the
+throwaway copy the challenges run in. uv's `--directory` doesn't work here: it moves the
+challenges out of that copy. `--agent ID` picks one agent when
 the configuration has several (the default is the first).
 
 `--python` is the command that starts the Python your agent runs in, with hall-monitor

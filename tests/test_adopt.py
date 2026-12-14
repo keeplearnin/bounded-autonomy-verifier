@@ -123,4 +123,10 @@ def test_a_relative_python_path_is_resolved_from_where_the_verifier_was_started(
         os.path.abspath(tmp_path / "../svc"),
         "python",
     )
+    assert adopt.python_command("uv run --project=../svc python") == (
+        "uv",
+        "run",
+        "--project=" + os.path.abspath(tmp_path / "../svc"),
+        "python",
+    )
     assert adopt.python_command("python") == ("python",)
