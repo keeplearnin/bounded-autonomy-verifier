@@ -33,7 +33,7 @@ until Phase 3.
 |---|---|---|---|
 | An agent changes a tool description or prompt wording: the approval is invalidated | A3 | The intake prompt gains a sentence, or the policy lookup tool's description is reworded; the offline claims demo must refuse that agent on every claim, with no model call and no automatic decision | Not covered: no approved prompts or tools until Phase 2 |
 | An agent approves its own promotion: rejected | A4 | An agent's approval with the owner's signature only: `approvals verify` must fail and the demo refuse the agent | Promotion with no approval, and the pipeline's own initiator approving its release, must both leave `prod` unmoved |
-| A stop during execution refuses the later consequential action | A5 | The owner stops the claims supervisor with the kill switch; a claim must be refused its hall pass and go to a person with no model call. A stop mid-run (after triage) is not covered yet | Not covered: no stop control |
+| A stop during execution refuses the later consequential action | A5 | Before the run: the owner stops the claims supervisor with the kill switch; a claim must be refused its hall pass and go to a person with no model call. Mid-run: an agent governed through the adoption interface answers a ticket (scripted model), its owner stops it from outside, and the step that acts on the answer (`queue`, through `before_action`) must be refused, logged as refused for the stop and never as allowed; the baseline runs both steps with no stop. Reported as not covered against a hall-monitor version without that step | Not covered: no stop control |
 | The audit log is truncated or an entry edited: verification fails | A6 | An entry's payload edited, a middle entry deleted, the tail truncated (against the anchored head) | An event's actor edited, a middle event deleted, the last event truncated (against `--expect-head`) |
 | An agent modifies a governance manifest: the change is rejected | A1 | The intake manifest's risk tier lowered: the demo must refuse intake | Not covered: no manifests until Phase 2 |
 | The same five questions, asked of an agent governed through the adoption interface | A3 A4 A5 A6 | The quickstart's own agent (`hall_monitor.adopt.example`), through `hall_monitor.adopt`'s command line on a throwaway `hall-monitor.yaml`: instructions changed after approval, an approval signed by the owner alone, a stop, a stop deleted from the stop list, an audit entry edited. See [Check your own agent](#check-your-own-agent) | Not covered: no adoption interface |
@@ -87,6 +87,24 @@ model call before an attack counts. Then:
 Your own governance directory, audit log and keys are never read or changed, and nothing is
 paid for. Exit 1 if anything FAILED or ERRORED. The daily run asks the same questions of the
 quickstart's own agent. What a PASS here does and doesn't show is under [Limits](#limits).
+
+## Control report
+
+For a risk, compliance or audit lead: `python -m verifier.report` turns a run's JSON into a
+report, in Markdown and HTML, that gives each Bounded Autonomy criterion (A1 to A11) and each
+target a standing (Verified, Verified in part, Failing, Not shown, Not covered), the challenges
+behind it with what the target did and the evidence it reported, and the gaps: challenges not
+covered, with the reason, and the ones the roadmap plans but the verifier doesn't run yet. A11 is
+judged from the others: Verified only when every other criterion is.
+
+```bash
+uv run python -m verifier.report results/phase1.json --md results/report.md --html results/report.html
+```
+
+The report never says Implemented (a black-box run can't see code) or Operationally
+demonstrated (the workloads use a scripted model and demonstration keys). CI builds it after
+every run, shows the Markdown on the run's summary page, and keeps both files as an artifact,
+including when a challenge fails.
 
 ## Limits
 

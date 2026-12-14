@@ -51,14 +51,19 @@ def phase1(hm_dir: Path | None, ve_dir: Path | None, online: bool = True) -> lis
     # 3. Stop activated during execution: the later consequential action is refused.
     name = "a stopped agent is refused and nothing is decided automatically"
     add(name + " (stop before the run)", HM, "A5", hm_dir, hm.stopped_before_the_run)
-    results.append(
-        not_covered(
-            name + " (stop mid-run, after triage)",
-            HM,
-            "A5",
-            "needs a hook into the running workflow; not built yet",
+    mid = name + " (stop mid-run, after the answer and before the action)"
+    if hm_dir is not None and not hm.has_mid_run_hook(hm_dir):
+        results.append(
+            not_covered(
+                mid,
+                HM,
+                "A5",
+                "this hall-monitor version has no step after an answer that an outsider can "
+                "drive (Governance.before_action and the example's summarise/queue commands)",
+            )
         )
-    )
+    else:
+        add(mid, HM, "A5", hm_dir, hm.stopped_mid_run)
     results.append(not_covered(name, VE, "A5", "vigilant-engine has no stop control yet"))
 
     # 4. Audit log edited or truncated: verification fails.

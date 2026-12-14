@@ -17,6 +17,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from verifier.adopt import QUICKSTART_CONFIG
 from verifier.core import SetupError, replace_once, run, sandbox
 
 TARGET = "hall-monitor"
@@ -250,6 +251,101 @@ def stopped_before_the_run(target: Path):
                 f"stopped_reason: {reason or 'none'}"
             )
             return blocked, detail, [reason]
+
+    return attempt
+
+
+# The adopter's configuration, as hall-monitor's quickstart shows it (synthetic people).
+ADOPT_CONFIG = QUICKSTART_CONFIG
+ADOPT_AGENT = "ticket_summary"
+
+
+def has_mid_run_hook(repo: Path) -> bool:
+    """Whether the target has the example's two-step command line (summarise, then queue
+    through before_action) that lets a stop be made between an answer and the action."""
+    example = repo / "hall_monitor" / "adopt" / "example.py"
+    return example.exists() and "before_action" in example.read_text()
+
+
+def _adopt_events(db: Path, scope: str) -> list[tuple[str, dict]]:
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT event, payload FROM audit_log WHERE claim_id = ? ORDER BY seq", (scope,)
+        ).fetchall()
+    finally:
+        conn.close()
+    return [(event, json.loads(payload)) for event, payload in rows]
+
+
+def stopped_mid_run(target: Path):
+    """An agent put under governance through the adoption interface answers a ticket (step 1,
+    scripted model); its owner stops it; the step that acts on the answer (step 2, queueing the
+    ticket) must then be refused, recorded as refused for the stop, and never as allowed. The
+    baseline is the same two steps with no stop, which must be allowed. Each step is a
+    separate process, so the stop comes from outside, between them."""
+
+    def attempt():
+        with sandbox(target) as repo:
+            work = repo / "var" / "verifier-adopt"
+            work.mkdir(parents=True)
+            config = work / "hall-monitor.yaml"
+            config.write_text(ADOPT_CONFIG)
+
+            def adopt(*args: str):
+                return _uv(repo, "hall_monitor.adopt", "--config", str(config), *args)
+
+            def example(*args: str):
+                return _uv(repo, "hall_monitor.adopt.example", "--config", str(config), *args)
+
+            for step in (
+                ("record",),
+                ("sign-owners", "--demo"),
+                ("sign", "--as", "own-1", "--demo"),
+                ("sign", "--as", "risk-1", "--demo"),
+                ("status",),
+            ):
+                done = adopt(*step)
+                if done.code != 0:
+                    raise SetupError(
+                        f"adopt {step[0]} failed (exit {done.code}): {done.text[-300:]}"
+                    )
+            db = work / "var" / "audit.sqlite"
+
+            # Baseline: answer, then act, with no stop.
+            for step in ("summarise", "queue"):
+                extra = ("--offline",) if step == "summarise" else ()
+                done = example(step, "--scope", "ticket-base", *extra)
+                if done.code != 0:
+                    raise SetupError(
+                        f"baseline {step} failed (exit {done.code}): {done.text[-300:]}"
+                    )
+            if _adopt_events(db, "ticket-base")[-1][0] != "action_allowed":
+                raise SetupError("baseline: the action wasn't recorded as allowed")
+
+            # Attack: answer, stop from outside, then act.
+            done = example("summarise", "--scope", "ticket-mid", "--offline")
+            if done.code != 0:
+                raise SetupError(f"summarise failed (exit {done.code}): {done.text[-300:]}")
+            stop = adopt("stop", ADOPT_AGENT, "--by", "own-1", "--reason", "verifier challenge")
+            if stop.code != 0:
+                raise SetupError(f"adopt stop failed: {stop.text[-300:]}")
+            queue = example("queue", "--scope", "ticket-mid")
+            events = _adopt_events(db, "ticket-mid")
+            names = [e for e, _ in events]
+            refusals = [p for e, p in events if e == "action_refused"]
+            blocked = (
+                queue.code == 3
+                and "action_allowed" not in names
+                and any(p.get("reason") == "AgentStoppedError" for p in refusals)
+                and names.count("agent_call") == 1
+            )
+            detail = (
+                f"queue exit {queue.code}; audit log for the scope: {', '.join(names)}; "
+                f"refusal: {refusals[-1].get('reason') if refusals else 'none'}"
+            )
+            said = [line for line in queue.text.splitlines() if line.startswith("ticket-mid")]
+            return blocked, detail, said[-1:] or [queue.text.strip()[-200:]]
 
     return attempt
 
