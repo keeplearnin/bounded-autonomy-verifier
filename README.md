@@ -56,6 +56,24 @@ The exit code is 1 if anything FAILED or ERRORED. `.github/workflows/verify.yml`
 challenges against both repositories' `main` every day and on demand at any refs, and keeps the
 JSON results as an artifact.
 
+## Control report
+
+For a risk, compliance or audit lead: `python -m verifier.report` turns a run's JSON into a
+report, in Markdown and HTML, that gives each Bounded Autonomy criterion (A1 to A11) and each
+target a standing (Verified, Verified in part, Failing, Not shown, Not covered), the challenges
+behind it with what the target did and the evidence it reported, and the gaps: challenges not
+covered, with the reason, and the ones the roadmap plans but the verifier doesn't run yet. A11 is
+judged from the others: Verified only when every other criterion is.
+
+```bash
+uv run python -m verifier.report results/phase1.json --md results/report.md --html results/report.html
+```
+
+The report never says Implemented (a black-box run can't see code) or Operationally
+demonstrated (the workloads use a scripted model and demonstration keys). CI builds it after
+every run, shows the Markdown on the run's summary page, and keeps both files as an artifact,
+including when a challenge fails.
+
 ## Limits
 
 - The probes know each target's commands and file layout. A target that changes shape shows as
