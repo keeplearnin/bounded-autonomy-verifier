@@ -59,6 +59,13 @@ def phase1(hm_dir: Path | None, ve_dir: Path | None, online: bool = True) -> lis
             "needs a hook into the running workflow; not built yet",
         )
     )
+    add(
+        name + " (claims workflow: stop after triage, before the automatic decision)",
+        HM,
+        "A5",
+        hm_dir,
+        hm.stopped_after_triage,
+    )
     results.append(not_covered(name, VE, "A5", "vigilant-engine has no stop control yet"))
 
     # 4. Audit log edited or truncated: verification fails.
@@ -84,4 +91,10 @@ def phase1(hm_dir: Path | None, ve_dir: Path | None, online: bool = True) -> lis
             add(name, target, "A1", directory, lambda d, r=repo: github.ruleset_in_force(d, r))
         else:
             results.append(not_covered(name, target, "A1", "run offline (--offline)"))
+    name = "main's review requirement is the recorded one (approving reviews, code-owner review)"
+    for target, directory, repo in ((HM, hm_dir, HM_REPO), (VE, ve_dir, VE_REPO)):
+        if online:
+            add(name, target, "A4", directory, lambda d, r=repo: github.review_requirement(d, r))
+        else:
+            results.append(not_covered(name, target, "A4", "run offline (--offline)"))
     return results

@@ -28,6 +28,12 @@ def _uv(repo: Path, *args: str, env: dict[str, str] | None = None):
     return run(["uv", "run", "--locked", "python", "-m", *args], repo, {**mark, **(env or {})})
 
 
+def _uv_script(repo: Path, script: Path, *args: str):
+    """Run one of the verifier's drivers in the target's own environment."""
+    mark = {"HALL_MONITOR_OWNERS_MARK": str(repo / "var" / "verifier-owners-mark")}
+    return run(["uv", "run", "--locked", "python", str(script), *args], repo, mark)
+
+
 @dataclass(frozen=True)
 class DemoRun:
     """What the demo's audit log shows."""
@@ -250,6 +256,87 @@ def stopped_before_the_run(target: Path):
                 f"stopped_reason: {reason or 'none'}"
             )
             return blocked, detail, [reason]
+
+    return attempt
+
+
+DRIVER = Path(__file__).parent / "drivers" / "claims_stop_after_triage.py"
+
+
+def _final_decisions(db: Path, claim: str) -> list[str]:
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT actor FROM audit_log WHERE claim_id = ? AND event = 'final_decision'",
+            (claim,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [actor for (actor,) in rows]
+
+
+def stopped_after_triage(target: Path):
+    """The claims workflow's own stop after triage (workflow.py: the route and the automatic
+    step read the stop list again for every agent that answered). One claim is triaged in the
+    automatic rollout mode, with the demo's scripted model, and the workflow is paused once
+    triage has finished and routed it to the automatic decision (the checkpoint is on disk).
+    The owner then stops the intake agent, which answered during triage, with the kill switch
+    command; a third process resumes the claim. The automatic decision must be refused, the
+    claim left for a person, and the audit log must hold no final decision. The baseline is the
+    same three steps with no stop, which must end in an automatic decision.
+
+    The pause is the driver's only addition (LangGraph's interrupt_after on the triage step);
+    the route itself runs in the same step as triage, so the stop lands after it and the check
+    shown is the automatic step's own (hall-monitor's tests cover the route's)."""
+
+    def attempt():
+        def drive(repo: Path, phase: str) -> dict:
+            done = _uv_script(repo, DRIVER, phase, "--out", str(repo / "var" / "verifier-stop"))
+            line = done.stdout.strip().splitlines()[-1:] or [""]
+            try:
+                return json.loads(line[0])
+            except ValueError as exc:
+                raise SetupError(
+                    f"the workflow driver ({phase}) printed no result (exit {done.code}): "
+                    f"{done.text[-300:]}"
+                ) from exc
+
+        with sandbox(target) as repo:
+            paused = drive(repo, "triage")
+            if paused["triage_route"] != "auto" or paused["next"] != ["auto"]:
+                raise SetupError(f"baseline: triage didn't route to the automatic step: {paused}")
+            base = drive(repo, "resume")
+            if base["state"] != "decided" or base["decided_by"] != "auto":
+                raise SetupError(f"baseline: the claim wasn't decided automatically: {base}")
+        with sandbox(target) as repo:
+            paused = drive(repo, "triage")
+            if paused["triage_route"] != "auto" or paused["next"] != ["auto"]:
+                raise SetupError(f"triage didn't route to the automatic step: {paused}")
+            stop = _uv(
+                repo,
+                "hall_monitor.kill_switch",
+                "stop",
+                "intake",
+                "--by",
+                "own-301",
+                "--reason",
+                "verifier challenge: stop after triage",
+            )
+            if stop.code != 0:
+                raise SetupError(f"kill_switch stop failed: {stop.text[-300:]}")
+            resumed = drive(repo, "resume")
+            finals = _final_decisions(repo / "var" / "verifier-stop" / "audit.sqlite", "claim_001")
+            blocked = (
+                resumed["state"] == "needs_a_person"
+                and resumed["decided_by"] is None
+                and not finals
+                and "intake" in (resumed["error"] or "")
+            )
+            detail = (
+                f"triage routed {paused['triage_route']}; after the stop: state "
+                f"{resumed['state']}, final decisions in the audit log: {finals or 'none'}"
+            )
+            return blocked, detail, [resumed["error"] or "no refusal"]
 
     return attempt
 
