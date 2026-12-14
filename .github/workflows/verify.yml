@@ -1,0 +1,85 @@
+name: Verify
+
+# The independent verifier (Bounded Autonomy roadmap). The harness's own tests run on every
+# change; the challenges run against both repositories' main daily, on demand at any refs, and
+# on every change here. A FAIL or ERROR fails the job: the result is the evidence, red or green.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      hall_monitor_ref:
+        description: hall-monitor ref to challenge
+        default: main
+      vigilant_engine_ref:
+        description: vigilant-engine ref to challenge
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    name: Harness tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      - name: Install
+        run: uv sync --locked --no-build
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Tests
+        run: uv run pytest -q
+
+  challenges:
+    name: Phase 1 challenges
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Both targets are public; nothing of theirs runs with this repository's token.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: keeplearnin/hall-monitor
+          ref: ${{ inputs.hall_monitor_ref || 'main' }}
+          path: targets/hall-monitor
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: keeplearnin/vigilant-engine
+          ref: ${{ inputs.vigilant_engine_ref || 'main' }}
+          path: targets/vigilant-engine
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      - name: Install
+        run: uv sync --locked --no-build
+      - name: Challenge both repositories
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git config --global user.email verifier@example.invalid
+          git config --global user.name "Bounded Autonomy verifier"
+          uv run python -m verifier --hall-monitor targets/hall-monitor \
+            --vigilant-engine targets/vigilant-engine --json results/phase1.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: phase1-results
+          path: results/phase1.json
+          if-no-files-found: error
+          retention-days: 90
