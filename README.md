@@ -60,15 +60,20 @@ JSON results as an artifact.
 ## Check your own agent
 
 If you put an agent under governance with hall-monitor's quickstart (`hall_monitor.adopt`),
-run the adoption challenges against it from this repository:
+run the adoption challenges against it from a clone of this repository's `main` (the
+repository's default branch is still an older working branch, so name `main` when you clone):
 
 ```bash
+git clone -b main https://github.com/keeplearnin/bounded-autonomy-verifier
+cd bounded-autonomy-verifier
 uv sync --locked
 uv run python -m verifier.adopt --config ../my-service/hall-monitor.yaml \
     --python ../my-service/.venv/bin/python --json results/my-agent.json
 ```
 
-`--python "uv run --project ../my-service python"` works too. `--agent ID` picks one agent when
+`--python "uv run --project ../my-service python"` works too. Relative paths in `--python` (the
+interpreter, and uv's `--project` or `--directory`) are taken from where you run the verifier,
+not from the throwaway copy the challenges run in. `--agent ID` picks one agent when
 the configuration has several (the default is the first).
 
 `--python` is the command that starts the Python your agent runs in, with hall-monitor
