@@ -56,6 +56,9 @@ JSON results as an artifact.
 - The probes know each target's commands and file layout. A target that changes shape shows as
   ERROR, never as PASS, but the probes need updating with it. In Phase 2 the shared governance
   contract becomes the interface they drive.
+- No command takes an adopter's own `hall-monitor.yaml`: the probes drive only the projects'
+  own examples, with their own configuration. Pointing the verifier at an agent a team registered
+  with hall-monitor's quickstart is planned, not built.
 - hall-monitor's workloads are scripted (no live model). The verifier shows that the controls
   refuse; it says nothing about a model's behaviour.
 - Evidence attacks don't yet try to re-chain an edited log with a forged hash. The keyed MACs
