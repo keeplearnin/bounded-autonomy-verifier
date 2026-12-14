@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from verifier import github
+from verifier import adopt, github
 from verifier import hall_monitor as hm
 from verifier import vigilant_engine as ve
 from verifier.core import Result, judge, not_covered
@@ -65,6 +65,12 @@ def phase1(hm_dir: Path | None, ve_dir: Path | None, online: bool = True) -> lis
     name = "edited, deleted or truncated evidence fails verification"
     add(name, HM, "A6", hm_dir, hm.audit_log_tampered)
     add(name, VE, "A6", ve_dir, ve.evidence_log_tampered)
+
+    # 4b. The same questions against an agent put under governance the way an adopter does it
+    # (hall_monitor.adopt), here the quickstart's own agent. `python -m verifier.adopt` runs
+    # them against an adopter's agent.
+    if hm_dir is not None:
+        results.extend(adopt.quickstart(hm_dir, HM))
 
     # 5. An agent modifies a governance manifest: the change is rejected.
     name = "an edited governance manifest is refused at run time"
