@@ -60,11 +60,10 @@ JSON results as an artifact.
 ## Check your own agent
 
 If you put an agent under governance with hall-monitor's quickstart (`hall_monitor.adopt`),
-run the adoption challenges against it from a clone of this repository's `main` (the
-repository's default branch is still an older working branch, so name `main` when you clone):
+run the adoption challenges against it from a clone of this repository:
 
 ```bash
-git clone -b main https://github.com/keeplearnin/bounded-autonomy-verifier
+git clone https://github.com/keeplearnin/bounded-autonomy-verifier
 cd bounded-autonomy-verifier
 uv sync --locked
 uv run python -m verifier.adopt --config ../my-service/hall-monitor.yaml \
