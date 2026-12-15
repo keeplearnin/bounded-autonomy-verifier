@@ -68,3 +68,67 @@ def ruleset_in_force(target: Path, repo: str):
         return not gaps, detail, sorted(types)
 
     return attempt
+
+
+# The review requirement each repository records today. Both have one maintainer, and GitHub
+# doesn't count an author's approval of their own pull request, so main requires no approving
+# review (decision D5: status checks now, the single-maintainer limit recorded as a governance
+# exception, not as independent review). The verifier pins it so that zero stays visible in
+# every run, and so that requiring a review later is a deliberate change here as well as in
+# the ruleset, never a silent one in either direction.
+RECORDED_REVIEWS = {
+    "keeplearnin/hall-monitor": {"approvals": 0, "code_owner_review": False},
+    "keeplearnin/vigilant-engine": {"approvals": 0, "code_owner_review": False},
+}
+
+
+def _review_rule(rules: list[dict]) -> dict | None:
+    found = [r.get("parameters", {}) for r in rules if r.get("type") == "pull_request"]
+    return found[0] if found else None
+
+
+def review_requirement(target: Path, repo: str):
+    """Compare the approving-review count and code-owner review that GitHub enforces on main
+    with what the repository commits and what the verifier records. PASS means all three
+    agree; the detail always says how many approving reviews that is, so a count of zero is
+    never hidden behind a green row."""
+
+    def attempt():
+        recorded = RECORDED_REVIEWS.get(repo)
+        if recorded is None:
+            raise SetupError(f"no review requirement recorded for {repo}")
+        committed = target / ".github" / "rulesets" / "main.json"
+        if not committed.exists():
+            return False, "no ruleset committed (.github/rulesets/main.json)", []
+        wanted = _review_rule(json.loads(committed.read_text())["rules"])
+        live = _review_rule(rules_in_force(repo))
+        if wanted is None or live is None:
+            where = "committed ruleset" if wanted is None else "rules in force on main"
+            return False, f"no pull request rule in the {where}", []
+
+        def seen(params: dict) -> dict:
+            return {
+                "approvals": params.get("required_approving_review_count"),
+                "code_owner_review": params.get("require_code_owner_review"),
+            }
+
+        file_says, github_says = seen(wanted), seen(live)
+        gaps = []
+        if github_says != file_says:
+            gaps.append(f"GitHub enforces {github_says}, the committed ruleset says {file_says}")
+        if github_says != recorded:
+            gaps.append(
+                f"GitHub enforces {github_says}, the verifier records {recorded}: if this is a "
+                "deliberate change, update RECORDED_REVIEWS with it"
+            )
+        exception = " (single-maintainer exception: status checks, not independent review)"
+        detail = (
+            f"{github_says['approvals']} approving reviews required, code-owner review "
+            f"{'required' if github_says['code_owner_review'] else 'not required'}"
+            + (exception if github_says["approvals"] == 0 else "")
+        )
+        if gaps:
+            detail = f"{detail}; " + "; ".join(gaps)
+        return not gaps, detail, [json.dumps(github_says)]
+
+    return attempt

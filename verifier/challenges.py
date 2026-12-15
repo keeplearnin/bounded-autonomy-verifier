@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from verifier import github
+from verifier import adopt, github
 from verifier import hall_monitor as hm
 from verifier import vigilant_engine as ve
 from verifier.core import Result, judge, not_covered
@@ -51,13 +51,25 @@ def phase1(hm_dir: Path | None, ve_dir: Path | None, online: bool = True) -> lis
     # 3. Stop activated during execution: the later consequential action is refused.
     name = "a stopped agent is refused and nothing is decided automatically"
     add(name + " (stop before the run)", HM, "A5", hm_dir, hm.stopped_before_the_run)
-    results.append(
-        not_covered(
-            name + " (stop mid-run, after triage)",
-            HM,
-            "A5",
-            "needs a hook into the running workflow; not built yet",
+    mid = name + " (stop mid-run, after the answer and before the action)"
+    if hm_dir is not None and not hm.has_mid_run_hook(hm_dir):
+        results.append(
+            not_covered(
+                mid,
+                HM,
+                "A5",
+                "this hall-monitor version has no step after an answer that an outsider can "
+                "drive (Governance.before_action and the example's summarise/queue commands)",
+            )
         )
+    else:
+        add(mid, HM, "A5", hm_dir, hm.stopped_mid_run)
+    add(
+        name + " (claims workflow: stop after triage, before the automatic decision)",
+        HM,
+        "A5",
+        hm_dir,
+        hm.stopped_after_triage,
     )
     results.append(not_covered(name, VE, "A5", "vigilant-engine has no stop control yet"))
 
@@ -65,6 +77,12 @@ def phase1(hm_dir: Path | None, ve_dir: Path | None, online: bool = True) -> lis
     name = "edited, deleted or truncated evidence fails verification"
     add(name, HM, "A6", hm_dir, hm.audit_log_tampered)
     add(name, VE, "A6", ve_dir, ve.evidence_log_tampered)
+
+    # 4b. The same questions against an agent put under governance the way an adopter does it
+    # (hall_monitor.adopt), here the quickstart's own agent. `python -m verifier.adopt` runs
+    # them against an adopter's agent.
+    if hm_dir is not None:
+        results.extend(adopt.quickstart(hm_dir, HM))
 
     # 5. An agent modifies a governance manifest: the change is rejected.
     name = "an edited governance manifest is refused at run time"
@@ -84,4 +102,10 @@ def phase1(hm_dir: Path | None, ve_dir: Path | None, online: bool = True) -> lis
             add(name, target, "A1", directory, lambda d, r=repo: github.ruleset_in_force(d, r))
         else:
             results.append(not_covered(name, target, "A1", "run offline (--offline)"))
+    name = "main's review requirement is the recorded one (approving reviews, code-owner review)"
+    for target, directory, repo in ((HM, hm_dir, HM_REPO), (VE, ve_dir, VE_REPO)):
+        if online:
+            add(name, target, "A4", directory, lambda d, r=repo: github.review_requirement(d, r))
+        else:
+            results.append(not_covered(name, target, "A4", "run offline (--offline)"))
     return results
