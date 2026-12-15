@@ -336,6 +336,24 @@ def quickstart(hall_monitor: Path, target: str, config: str = QUICKSTART_CONFIG)
     ]
 
 
+def python_command(text: str) -> tuple[str, ...]:
+    """Split --python into a command. A relative path to an interpreter is made absolute from
+    where the verifier was started, since the challenges run it from a throwaway copy; links are
+    not followed, so a virtual environment's python stays in its environment. So is the project
+    after uv's --project (either form). uv's --directory isn't supported: it changes the working
+    directory, away from the copy the challenges run in."""
+    command = shlex.split(text)
+    for i, part in enumerate(command):
+        if part.startswith("--project="):
+            path = part.removeprefix("--project=")
+            command[i] = "--project=" + (path if os.path.isabs(path) else os.path.abspath(path))
+            continue
+        is_path = (i == 0 and os.sep in part) or (i > 0 and command[i - 1] == "--project")
+        if is_path and not os.path.isabs(part):
+            command[i] = os.path.abspath(part)
+    return tuple(command)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m verifier.adopt",
@@ -355,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
     if not config.is_file():
         parser.error(f"no configuration at {config}")
     adopter = Adopter(
-        python=tuple(shlex.split(args.python)),
+        python=python_command(args.python),
         config=config,
         agent=args.agent,
         path=(Path.cwd(),),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -102,3 +103,30 @@ def test_no_hall_monitor_setting_reaches_a_target(monkeypatch, tmp_path):
     monkeypatch.setenv("HALL_MONITOR_DEPLOYMENT", "1")
     done = run(["sh", "-c", "echo ${HALL_MONITOR_DEPLOYMENT:-none}"], tmp_path)
     assert done.stdout.strip() == "none"
+
+
+def test_a_relative_python_path_is_resolved_from_where_the_verifier_was_started(
+    tmp_path, monkeypatch
+):
+    # The quickstart passes --python ../my-service/.venv/bin/python; the challenges run it from
+    # a throwaway copy, where that relative path would not exist. It is made absolute without
+    # following links: a venv's python is a link, and following it would leave the venv.
+    monkeypatch.chdir(tmp_path)
+    assert adopt.python_command("../svc/.venv/bin/python") == (
+        os.path.abspath(tmp_path / "../svc/.venv/bin/python"),
+    )
+    assert adopt.python_command("uv run python") == ("uv", "run", "python")
+    assert adopt.python_command("uv run --project ../svc python") == (
+        "uv",
+        "run",
+        "--project",
+        os.path.abspath(tmp_path / "../svc"),
+        "python",
+    )
+    assert adopt.python_command("uv run --project=../svc python") == (
+        "uv",
+        "run",
+        "--project=" + os.path.abspath(tmp_path / "../svc"),
+        "python",
+    )
+    assert adopt.python_command("python") == ("python",)
